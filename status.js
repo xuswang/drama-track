@@ -20,8 +20,34 @@ const StatusLookup = {
       aliases: [...aliases],
       title: a.title_japanese || a.title || a.title_english || '',
       finished: a.status === 'Finished Airing',
+      airDay: this.parseBroadcastDay(a.broadcast?.day),
       source: 'mal',
     };
+  },
+
+  parseBroadcastDay(day) {
+    if (!day) return null;
+    const key = String(day).toLowerCase().replace(/s$/, '');
+    const days = {
+      sunday: 0, monday: 1, tuesday: 2, wednesday: 3,
+      thursday: 4, friday: 5, saturday: 6,
+    };
+    return days[key] ?? null;
+  },
+
+  weekdayInChina(unixSeconds) {
+    if (!unixSeconds) return null;
+    const label = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Shanghai',
+      weekday: 'short',
+    }).format(new Date(unixSeconds * 1000));
+    const days = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    return days[label] ?? null;
+  },
+
+  airDayFromAnilist(media) {
+    if (!media || media.status !== 'RELEASING') return null;
+    return this.weekdayInChina(media.nextAiringEpisode?.airingAt);
   },
 
   async searchAnilist(query) {
@@ -33,6 +59,7 @@ const StatusLookup = {
             title { native romaji english }
             synonyms
             status
+            nextAiringEpisode { airingAt }
           }
         }
       }
@@ -55,6 +82,7 @@ const StatusLookup = {
           aliases: [...aliases],
           title: m.title?.native || m.title?.romaji || m.title?.english || '',
           finished: m.status === 'FINISHED',
+          airDay: this.airDayFromAnilist(m),
           source: 'anilist',
         };
       }).filter((r) => r.aliases.length);
@@ -275,6 +303,7 @@ const StatusLookup = {
           title { native romaji english }
           synonyms
           status
+          nextAiringEpisode { airingAt }
         }
       }
     `;
@@ -296,6 +325,7 @@ const StatusLookup = {
         aliases: [...aliases],
         title: m.title?.native || m.title?.romaji || m.title?.english || '',
         finished: m.status === 'FINISHED',
+        airDay: this.airDayFromAnilist(m),
         source: 'anilist',
       };
     } catch {
@@ -344,10 +374,16 @@ const StatusLookup = {
 
     if (!meta) meta = await this.findStatus(drama.title);
     if (!meta || this.scoreMatch(drama.title, meta) < 55) {
-      return { finished: false, metaId: null };
+      return { finished: false, metaId: null, airDay: null };
     }
 
-    return { finished: !!meta.finished, metaId: meta.id };
+    if (meta.airDay == null && !meta.finished && drama.airDay == null && meta.source !== 'anilist') {
+      const anilist = await this.searchAnilist(drama.title);
+      const alt = this.pickBestMatch(anilist, drama.title);
+      if (alt?.airDay != null) meta.airDay = alt.airDay;
+    }
+
+    return { finished: !!meta.finished, metaId: meta.id, airDay: meta.airDay ?? null };
   },
 
   delay(ms) {

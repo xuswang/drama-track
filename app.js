@@ -57,6 +57,9 @@ function migrateDrama(drama) {
     d.networkFinished = false;
   }
   if (d.status === 'on_hold' && d.onHoldEpisode == null) d.onHoldEpisode = d.currentEpisode;
+  if (d.airDay != null && (!Number.isInteger(d.airDay) || d.airDay < 0 || d.airDay > 6)) {
+    delete d.airDay;
+  }
   if (d.status === 'completed') d.archived = true;
   else if (d.archived === undefined) d.archived = false;
   else if (d.status !== 'completed') d.archived = false;
@@ -231,6 +234,7 @@ function applyCachedNetworkStatus() {
 function needsStatusCheck(drama) {
   if (drama.status === 'completed' || drama.networkFinished === true) return false;
   if (drama.networkFinished === false) {
+    if (drama.airDay == null) return true;
     if (!drama.statusCheckedAt) return true;
     return Date.now() - drama.statusCheckedAt > AIRING_RECHECK_MS;
   }
@@ -274,6 +278,10 @@ async function checkAiringStatus() {
         live.statusMetaId = result.metaId;
         live.networkFinished = result.finished;
         live.statusCheckedAt = Date.now();
+        if (!result.finished && result.airDay != null && live.airDay == null) {
+          live.airDay = result.airDay;
+          live.updatedAt = Date.now();
+        }
       }
 
       if (result.finished) {
@@ -330,6 +338,17 @@ function getFilteredDramas() {
   }));
 }
 
+function shouldShowAirDay(drama) {
+  return drama.networkFinished === false
+    && drama.status !== 'completed'
+    && !drama.archived
+    && Number.isInteger(drama.airDay);
+}
+
+function formatAirDay(day) {
+  return t('card.airDay', { day: t(`air.weekday.${day}`) });
+}
+
 function renderDramaCard(drama) {
   const notes = drama.notes
     ? `<div class="drama-notes">${escapeHtml(drama.notes)}</div>`
@@ -352,6 +371,7 @@ function renderDramaCard(drama) {
       </div>
       <div class="episode-section">
         <span class="episode-count">${t('card.episodeCount', { n: drama.currentEpisode })}</span>
+        ${shouldShowAirDay(drama) ? `<span class="air-day">${formatAirDay(drama.airDay)}</span>` : ''}
       </div>
       ${notes}
       <div class="drama-actions">
@@ -664,6 +684,7 @@ function importData(file) {
           statusMetaId: d.statusMetaId || null,
           statusCheckedAt: d.statusCheckedAt || 0,
           networkFinished: d.networkFinished,
+          airDay: Number.isInteger(d.airDay) ? d.airDay : null,
           onHoldEpisode: d.onHoldEpisode,
         })));
       } else {
@@ -680,6 +701,7 @@ function importData(file) {
             statusMetaId: d.statusMetaId || null,
             statusCheckedAt: d.statusCheckedAt || 0,
             networkFinished: d.networkFinished,
+            airDay: Number.isInteger(d.airDay) ? d.airDay : null,
             onHoldEpisode: d.onHoldEpisode,
           })));
         });

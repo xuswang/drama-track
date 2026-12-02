@@ -159,11 +159,19 @@ const SyncManager = {
   pickHigherEpisode(a, b) {
     const episodeA = a.currentEpisode || 0;
     const episodeB = b.currentEpisode || 0;
-    if (episodeA !== episodeB) return episodeA > episodeB ? a : b;
-    const timeA = a.episodeUpdatedAt || a.updatedAt || 0;
-    const timeB = b.episodeUpdatedAt || b.updatedAt || 0;
-    if (timeA !== timeB) return timeA >= timeB ? a : b;
-    return (a.updatedAt || 0) >= (b.updatedAt || 0) ? a : b;
+    let kept;
+    if (episodeA !== episodeB) kept = episodeA > episodeB ? a : b;
+    else {
+      const timeA = a.episodeUpdatedAt || a.updatedAt || 0;
+      const timeB = b.episodeUpdatedAt || b.updatedAt || 0;
+      if (timeA !== timeB) kept = timeA >= timeB ? a : b;
+      else kept = (a.updatedAt || 0) >= (b.updatedAt || 0) ? a : b;
+    }
+    const other = kept === a ? b : a;
+    if (kept.airDay == null && other.airDay != null) {
+      return { ...kept, airDay: other.airDay };
+    }
+    return kept;
   },
 
   dedupeByTitle(list) {
